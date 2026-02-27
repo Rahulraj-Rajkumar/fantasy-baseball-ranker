@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: fantasy-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fantasy_rankings}
+      POSTGRES_USER: ${POSTGRES_USER:-fantasy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fantasy}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-fantasy} -d ${POSTGRES_DB:-fantasy_rankings}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: fantasy-backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://fantasy:fantasy@db:5432/fantasy_rankings}
+      ENABLE_ADMIN_REFRESH: ${ENABLE_ADMIN_REFRESH:-true}
+      ENABLE_SCHEDULER: ${ENABLE_SCHEDULER:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      MLB_USE_LIVE_API: ${MLB_USE_LIVE_API:-true}
+      BREF_USE_LIVE_SCRAPE: ${BREF_USE_LIVE_SCRAPE:-true}
+      BREF_FIXTURE_PATH: ${BREF_FIXTURE_PATH:-app/ingestion/fixtures/bref_sample.html}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: fantasy-frontend
+    environment:
+      VITE_BACKEND_PROXY: ${VITE_BACKEND_PROXY:-http://backend:8000}
+    depends_on:
+      - backend
+    ports:
+      - "5173:5173"
+
+volumes:
+  pgdata:
